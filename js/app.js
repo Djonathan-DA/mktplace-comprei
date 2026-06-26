@@ -74,19 +74,30 @@
     </linearGradient>
   </defs>
   <rect width='400' height='400' fill='url(#g)'/>
-  <circle cx='200' cy='162' r='70' fill='#DFFF00' opacity='0.10'/>
-  <path d='M165 152 h70 a10 10 0 0 1 10 10 v46 a10 10 0 0 1 -10 10 h-70 a10 10 0 0 1 -10 -10 v-46 a10 10 0 0 1 10 -10 z' fill='#DFFF00'/>
-  <path d='M178 152 v-7 a22 22 0 0 1 44 0 v7' fill='none' stroke='#DFFF00' stroke-width='7' stroke-linecap='round'/>
-  <circle cx='200' cy='185' r='10' fill='#0d0d0d'/>
-  <path d='M200 185 v16' stroke='#0d0d0d' stroke-width='6' stroke-linecap='round'/>
+  <circle cx='200' cy='168' r='72' fill='#DFFF00' opacity='0.10'/>
+  <path d='M158 162 h84 l-8 56 a12 12 0 0 1 -12 11 h-56 a12 12 0 0 1 -12 -11 z' fill='#DFFF00'/>
+  <path d='M180 162 v-7 a20 20 0 0 1 40 0 v7' fill='none' stroke='#DFFF00' stroke-width='8' stroke-linecap='round'/>
+  <rect x='168' y='173' width='64' height='5' rx='2.5' fill='#0d0d0d' opacity='0.22'/>
   <text x='200' y='292' text-anchor='middle' font-family='Poppins, Arial, sans-serif' font-size='26' font-weight='800' fill='#ffffff'>comprei</text>
   <text x='200' y='322' text-anchor='middle' font-family='Poppins, Arial, sans-serif' font-size='14' letter-spacing='2' fill='#DFFF00'>${cat}</text>
 </svg>`.trim();
-    return "data:image/svg+xml," + encodeURIComponent(svg);
+    return "data:image/svg+xml," + encodeURIComponent(svg).replace(/'/g, "%27");
   }
 
   // src da imagem do produto (foto real; cai no placeholder se falhar)
   function imgSrc(p) { return `assets/products/${p.slug}.jpg`; }
+
+  // Liga o fallback de imagem via JS (evita o problema de aspas no onerror inline).
+  // Se a foto real falhar (404 / 0px), troca pelo placeholder brandado.
+  function wireImg(img, product, padClass) {
+    const fallback = () => {
+      img.src = placeholderFor(product);
+      img.classList.remove("object-cover");
+      img.classList.add("object-contain", padClass);
+    };
+    if (img.complete && img.naturalWidth === 0) fallback();
+    else img.addEventListener("error", fallback, { once: true });
+  }
 
   /* ----------------------------- Filtro ------------------------------ */
   function getFiltered() {
@@ -110,8 +121,7 @@
                aria-label="${p.name}">
         <div class="card-img relative aspect-square">
           <img src="${imgSrc(p)}" alt="${p.name}" loading="lazy" decoding="async"
-               class="w-full h-full object-cover"
-               onerror="this.onerror=null;this.src='${placeholderFor(p)}';this.classList.add('object-contain','p-2');" />
+               class="w-full h-full object-cover" />
           ${nOffers > 1 ? `<span class="absolute top-2 left-2 bg-primary text-background text-[10px] font-bold px-2 py-0.5 rounded-full">${nOffers} ofertas</span>` : ""}
           <button class="fav-btn absolute top-2 right-2 w-8 h-8 grid place-items-center rounded-full bg-black/50 backdrop-blur ${fav ? "is-fav" : "text-white/80"}"
                   data-fav="${p.id}" aria-label="Favoritar ${p.name}" aria-pressed="${fav}">
@@ -153,6 +163,12 @@
     } else {
       empty.hidden = true;
       grid.innerHTML = list.map((p, i) => cardHTML(p, i)).join("");
+      // liga o fallback de imagem de cada card
+      list.forEach((p) => {
+        const card = grid.querySelector(`[data-id="${p.id}"]`);
+        const img = card && card.querySelector("img");
+        if (img) wireImg(img, p, "p-3");
+      });
     }
   }
 
@@ -217,8 +233,7 @@
       <div class="relative shrink-0">
         <div class="card-img aspect-[16/10] w-full">
           <img src="${imgSrc(p)}" alt="${p.name}" decoding="async"
-               class="w-full h-full object-cover"
-               onerror="this.onerror=null;this.src='${placeholderFor(p)}';this.classList.add('object-contain','p-4');" />
+               class="w-full h-full object-cover" />
         </div>
         <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-surface to-transparent"></div>
       </div>
@@ -245,6 +260,10 @@
           <i class="ph ph-lock-simple"></i> Pagamento processado com segurança na entrega (Logzz).
         </p>
       </div>`;
+
+    // fallback da imagem do modal
+    const mImg = modalCard.querySelector("img");
+    if (mImg) wireImg(mImg, p, "p-6");
 
     lastFocus = document.activeElement;
     modalRoot.hidden = false;
