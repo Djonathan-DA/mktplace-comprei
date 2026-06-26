@@ -1,0 +1,237 @@
+/* =====================================================================
+   COMPREI — styles.css
+   Customizações que o Tailwind (CDN) não cobre:
+   - variáveis da marca
+   - fundo animado "respirante"
+   - logo com mix-blend (remove o preto do PNG)
+   - scrollbars ocultos (pills de categoria)
+   - botão CTA pulsante
+   - transições do modal / bottom-sheet
+   ===================================================================== */
+
+:root {
+  --primary: #DFFF00;   /* lima neon — CTAs, badges, preço, ícones ativos */
+  --background: #0D0D0D; /* fundo raiz */
+  --surface: #1A1A1A;   /* cards, header, modal */
+  --text: #FFFFFF;
+  --muted: #A1A1AA;     /* zinc-400 */
+  --header-h: 132px;    /* altura do header no desktop (ajustada por media query) */
+}
+
+* { -webkit-tap-highlight-color: transparent; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background-color: var(--background);
+  color: var(--text);
+  font-family: "Poppins", system-ui, sans-serif;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* ---------------------------------------------------------------------
+   FUNDO ANIMADO "RESPIRANTE"
+   Dois gradientes radiais lima em opacidade muito baixa (3–5%) que se
+   movem e pulsam lentamente, criando profundidade sem prejudicar leitura.
+   Fica em camada fixa atrás de todo o conteúdo (z-index -1).
+--------------------------------------------------------------------- */
+.bg-breathe {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 20% 25%, rgba(223, 255, 0, 0.05), transparent 45%),
+    radial-gradient(circle at 80% 70%, rgba(223, 255, 0, 0.04), transparent 45%);
+  animation: breathe 18s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes breathe {
+  0%   { transform: scale(1)    translate(0, 0);        opacity: 0.85; }
+  50%  { transform: scale(1.18) translate(2%, -1.5%);   opacity: 1; }
+  100% { transform: scale(1.05) translate(-1.5%, 1.5%); opacity: 0.8; }
+}
+
+/* Brilho extra e sutil no topo do hero */
+.hero-glow {
+  background: radial-gradient(ellipse at 50% 0%, rgba(223, 255, 0, 0.10), transparent 60%);
+}
+
+/* ---------------------------------------------------------------------
+   LOGO — o PNG vem com fundo preto; "lighten" deixa o preto sumir
+   sobre o header escuro e mantém o wordmark branco + lima.
+--------------------------------------------------------------------- */
+.logo-blend { mix-blend-mode: lighten; }
+
+/* ---------------------------------------------------------------------
+   SCROLLBARS OCULTOS — usado nas pills de categoria (scroll horizontal)
+--------------------------------------------------------------------- */
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Scrollbar fina e discreta dentro do modal (lista de ofertas) */
+.thin-scroll::-webkit-scrollbar { width: 6px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 999px; }
+.thin-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------------------------------------------------------------------
+   PILLS DE CATEGORIA
+--------------------------------------------------------------------- */
+.pill {
+  transition: all 0.2s ease;
+  border: 1px solid #2a2a2a;
+  white-space: nowrap;
+}
+.pill:hover { border-color: var(--primary); color: var(--text); }
+.pill.active {
+  background: var(--primary);
+  color: #0D0D0D;
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+   CARD DE PRODUTO
+--------------------------------------------------------------------- */
+.product-card {
+  background: var(--surface);
+  border: 1px solid #232323;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+  will-change: transform;
+}
+.product-card:hover {
+  transform: translateY(-6px) scale(1.015);
+  border-color: rgba(223, 255, 0, 0.45);
+  box-shadow: 0 16px 40px -12px rgba(223, 255, 0, 0.22), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+}
+.product-card .card-img {
+  background: #111;
+  background-image:
+    radial-gradient(circle at 30% 20%, rgba(223,255,0,0.06), transparent 60%),
+    linear-gradient(160deg, #161616, #0e0e0e);
+}
+
+/* Entrada dos cards (stagger via --i no JS) */
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.card-anim {
+  animation: cardIn 0.42s ease both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+
+/* Coração de favorito */
+.fav-btn { transition: transform 0.15s ease, color 0.15s ease; }
+.fav-btn:hover { transform: scale(1.15); }
+.fav-btn.is-fav { color: var(--primary); }
+.fav-btn.is-fav .ph { font-weight: 700; }
+
+/* ---------------------------------------------------------------------
+   BOTÃO CTA PULSANTE ("Comprar Agora")
+--------------------------------------------------------------------- */
+.btn-pulse {
+  background: var(--primary);
+  color: #0D0D0D;
+  font-weight: 700;
+  box-shadow: 0 0 0 0 rgba(223, 255, 0, 0.55);
+  animation: pulse 2.1s infinite;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.btn-pulse:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.btn-pulse:active { transform: translateY(0) scale(0.99); }
+
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(223, 255, 0, 0.5); }
+  70%  { box-shadow: 0 0 0 14px rgba(223, 255, 0, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(223, 255, 0, 0); }
+}
+
+/* CTA do hero (mesma vibe, sem pulse contínuo) */
+.btn-cta {
+  background: var(--primary);
+  color: #0D0D0D;
+  font-weight: 700;
+  transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.2s ease;
+  box-shadow: 0 10px 30px -8px rgba(223, 255, 0, 0.45);
+}
+.btn-cta:hover { filter: brightness(1.06); transform: translateY(-2px); }
+
+/* ---------------------------------------------------------------------
+   MODAL / BOTTOM-SHEET
+--------------------------------------------------------------------- */
+#modal-root { position: fixed; inset: 0; z-index: 100; }
+#modal-root[hidden] { display: none; }
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.modal-backdrop.show { opacity: 1; }
+
+.modal-card {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid #2a2a2a;
+  /* desktop: centralizado */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -46%);
+  width: min(560px, 92vw);
+  max-height: 88vh;
+  border-radius: 24px;
+  opacity: 0;
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.2, 0.9, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-card.show { opacity: 1; transform: translate(-50%, -50%); }
+
+/* offer item */
+.offer-row {
+  background: #141414;
+  border: 1px solid #262626;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.offer-row:hover { border-color: rgba(223, 255, 0, 0.4); background: #171717; }
+.offer-row.best { border-color: rgba(223, 255, 0, 0.55); }
+
+/* Em telas pequenas o modal vira bottom-sheet (sobe de baixo) */
+@media (max-width: 640px) {
+  :root { --header-h: 116px; }
+  .modal-card {
+    left: 0;
+    top: auto;
+    bottom: 0;
+    transform: translateY(100%);
+    width: 100%;
+    max-height: 90vh;
+    border-radius: 22px 22px 0 0;
+  }
+  .modal-card.show { transform: translateY(0); }
+}
+
+/* ---------------------------------------------------------------------
+   UTILIDADES
+--------------------------------------------------------------------- */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Respeita usuários que preferem menos movimento */
+@media (prefers-reduced-motion: reduce) {
+  .bg-breathe, .btn-pulse, .card-anim { animation: none !important; }
+  .product-card { transition: none; }
+}
