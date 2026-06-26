@@ -28,8 +28,30 @@
   const normalize = (s) =>
     (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-  const minPrice = (p) => Math.min(...p.offers.map((o) => o.price));
-  const maxPrice = (p) => Math.max(...p.offers.map((o) => o.price));
+  // SEGURANÇA — escapa texto antes de injetar via innerHTML (defesa contra XSS
+  // e contra quebra de markup caso algum dado contenha < > " ' &).
+  const escapeHtml = (s) =>
+    String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  // SEGURANÇA — só permite http/https no href de checkout. Qualquer outra coisa
+  // (javascript:, data:, vbscript:, URL malformada) é neutralizada para "#".
+  const safeUrl = (u) => {
+    try {
+      const url = new URL(u, location.href);
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : "#";
+    } catch {
+      return "#";
+    }
+  };
+
+  const hasOffers = (p) => p && Array.isArray(p.offers) && p.offers.length > 0;
+  const minPrice = (p) => (hasOffers(p) ? Math.min(...p.offers.map((o) => o.price)) : 0);
+  const maxPrice = (p) => (hasOffers(p) ? Math.max(...p.offers.map((o) => o.price)) : 0);
 
   const categoryLabel = (key) => {
     const c = CATEGORIES.find((c) => c.key === key);
@@ -57,8 +79,154 @@
     const badge = document.getElementById("fav-badge");
     if (!badge) return;
     const n = getFavs().length;
-    if (n > 0) { badge.textContent = n; badge.hidden = false; }
-    else { badge.hidden = true; }
+    badge.textContent = n;
+    // style.display vence a classe .flex/.grid do Tailwind (o atributo [hidden] não)
+    badge.style.display = n > 0 ? "" : "none";
+  }
+
+  /* ------------------------------ Sacola ----------------------------- */
+  // Carrinho "sacola": coleta ofertas (1 por URL) e cada item finaliza no
+  // checkout real da Logzz (não há pagamento unificado — modelo do projeto).
+  const CART_KEY = "comprei:sacola";
+  const cartRoot = document.getElementById("cart-root");
+  const cartDrawer = cartRoot && cartRoot.querySelector(".cart-drawer");
+  const cartBackdrop = cartRoot && cartRoot.querySelector(".cart-backdrop");
+  let lastCartFocus = null;
+
+  function getCart() {
+    try { return JSON.parse(localStorage.getItem(CART_KEY)) || []; }
+    catch { return []; }
+  }
+  function setCart(arr) {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(arr)); } catch {}
+    updateCartBadges();
+    if (cartRoot && !cartRoot.hidden) renderCart();
+  }
+  function addToCart(item) {
+    if (!item || !item.url) { return; }
+    const cart = getCart();
+    if (!cart.some((it) => it.url === item.url)) { cart.push(item); setCart(cart); }
+    else { updateCartBadges(); }
+  }
+  function removeFromCart(url) { setCart(getCart().filter((it) => it.url !== url)); }
+  function addProductCheapest(id) {
+    const p = PRODUCTS.find((x) => x.id === Number(id));
+    if (!p || !hasOffers(p)) return;
+    const o = [...p.offers].sort((a, b) => a.price - b.price)[0];
+    addToCart({ id: p.id, name: p.name, slug: p.slug, label: o.label, price: o.price, url: o.url });
+  }
+  function updateCartBadges() {
+    const n = getCart().length;
+    ["cart-badge", "cart-badge-nav"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.textContent = n;
+      // style.display vence a classe .grid/.flex do Tailwind (o atributo [hidden] não)
+      b.style.display = n > 0 ? "" : "none";
+    });
+  }
+  function flashAdded(btn) {
+    if (!btn) return;
+    const icon = btn.querySelector("i");
+    if (!icon) return;
+    const prev = icon.className;
+    btn.classList.add("text-primary");
+    icon.className = "ph-fill ph-check-circle pointer-events-none";
+    setTimeout(() => { icon.className = prev; btn.classList.remove("text-primary"); }, 950);
+  }
+
+  function cartRowHTML(it) {
+    return `
+      <div class="offer-row rounded-xl p-2.5 flex items-center gap-3">
+        <div class="card-img w-12 h-12 rounded-lg overflow-hidden shrink-0">
+          <img data-thumb src="assets/products/${escapeHtml(it.slug)}.jpg" alt="" loading="lazy"
+               class="w-full h-full object-cover" />
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-foreground truncate">${escapeHtml(it.name)}</p>
+          <p class="text-[11px] text-muted truncate">${escapeHtml(it.label)}</p>
+          <p class="text-primary font-bold text-sm mt-0.5">${formatBRL(it.price)}</p>
+        </div>
+        <div class="flex flex-col items-end gap-2 shrink-0">
+          <button data-cart-remove="${escapeHtml(it.url)}" aria-label="Remover da sacola"
+                  class="text-muted hover:text-foreground transition">
+            <i class="ph ph-trash text-lg pointer-events-none"></i>
+          </button>
+          <a href="${safeUrl(it.url)}" target="_blank" rel="noopener noreferrer"
+             class="btn-pulse inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs">
+            <i class="ph-bold ph-bag-simple pointer-events-none"></i> Comprar
+          </a>
+        </div>
+      </div>`;
+  }
+
+  function renderCart() {
+    if (!cartDrawer) return;
+    const items = getCart();
+    const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
+    cartDrawer.innerHTML = `
+      <div class="flex items-center justify-between gap-3 px-5 h-16 border-b border-line/10 shrink-0">
+        <h2 class="text-base font-bold text-foreground flex items-center gap-2">
+          <i class="ph-fill ph-handbag text-primary"></i> Minha sacola
+        </h2>
+        <button data-cart-close aria-label="Fechar sacola"
+                class="w-9 h-9 grid place-items-center rounded-full bg-foreground/10 text-foreground hover:bg-foreground/20 transition">
+          <i class="ph-bold ph-x text-lg pointer-events-none"></i>
+        </button>
+      </div>
+      ${items.length === 0 ? `
+        <div class="flex-1 grid place-items-center text-center px-6 py-16">
+          <div>
+            <i class="ph ph-handbag text-5xl text-muted"></i>
+            <p class="mt-3 text-muted text-sm">Sua sacola está vazia.</p>
+            <button data-cart-close class="mt-4 text-primary font-semibold text-sm hover:underline underline-offset-4">
+              Continuar comprando
+            </button>
+          </div>
+        </div>` : `
+        <div class="flex-1 overflow-y-auto thin-scroll px-4 py-3 space-y-2.5">
+          ${items.map(cartRowHTML).join("")}
+        </div>
+        <div class="border-t border-line/10 p-4 shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-sm text-muted">Total (${items.length} ${items.length === 1 ? "item" : "itens"})</span>
+            <span class="text-xl font-bold text-primary">${formatBRL(total)}</span>
+          </div>
+          <p class="text-[11px] text-muted/80 flex items-start gap-1.5 leading-snug">
+            <i class="ph ph-info mt-0.5 shrink-0"></i>
+            <span>Toque em <strong class="text-foreground font-semibold">Comprar</strong> em cada item para finalizar no checkout da Logzz (pague na entrega).</span>
+          </p>
+        </div>`}
+    `;
+    cartDrawer.querySelectorAll("[data-thumb]").forEach((img) => {
+      img.addEventListener("error", () => { img.style.opacity = "0"; }, { once: true });
+    });
+  }
+
+  function openCart() {
+    if (!cartRoot) return;
+    renderCart();
+    lastCartFocus = document.activeElement;
+    cartRoot.hidden = false;
+    cartRoot.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => {
+      cartBackdrop.classList.add("show");
+      cartDrawer.classList.add("show");
+    });
+    const closeBtn = cartDrawer.querySelector("[data-cart-close]");
+    if (closeBtn) closeBtn.focus();
+  }
+  function closeCart() {
+    if (!cartRoot) return;
+    cartBackdrop.classList.remove("show");
+    cartDrawer.classList.remove("show");
+    document.body.style.overflow = "";
+    cartRoot.setAttribute("aria-hidden", "true");
+    setTimeout(() => {
+      cartRoot.hidden = true;
+      if (lastCartFocus && lastCartFocus.focus) lastCartFocus.focus();
+    }, 300);
   }
 
   /* ---------------- Placeholder brandado (fallback) ------------------ */
@@ -102,7 +270,9 @@
   /* ----------------------------- Filtro ------------------------------ */
   function getFiltered() {
     const q = normalize(state.query.trim());
-    return PRODUCTS.filter((p) => {
+    const all = Array.isArray(window.PRODUCTS) ? PRODUCTS : [];
+    return all.filter((p) => {
+      if (!hasOffers(p)) return false; // ignora produto malformado (sem ofertas válidas)
       if (state.favoritesOnly && !isFav(p.id)) return false;
       if (state.category !== "todos" && p.category !== state.category) return false;
       if (q && !normalize(p.name + " " + p.desc).includes(q)) return false;
@@ -115,24 +285,30 @@
     const from = minPrice(p);
     const fav = isFav(p.id);
     const nOffers = p.offers.length;
+    const name = escapeHtml(p.name);
+    const cat = escapeHtml(categoryLabel(p.category));
     return `
       <article class="product-card card-anim rounded-2xl overflow-hidden cursor-pointer"
                style="--i:${index}" data-id="${p.id}" role="button" tabindex="0"
-               aria-label="${p.name}">
+               aria-label="${name}">
         <div class="card-img relative aspect-square">
-          <img src="${imgSrc(p)}" alt="${p.name}" loading="lazy" decoding="async"
+          <img src="${imgSrc(p)}" alt="${name}" loading="lazy" decoding="async"
                class="w-full h-full object-cover" />
-          ${nOffers > 1 ? `<span class="absolute top-2 left-2 bg-primary text-background text-[10px] font-bold px-2 py-0.5 rounded-full">${nOffers} ofertas</span>` : ""}
+          ${nOffers > 1 ? `<span class="absolute top-2 left-2 bg-primary text-[#0D0D0D] text-[10px] font-bold px-2 py-0.5 rounded-full">${nOffers} ofertas</span>` : ""}
           <button class="fav-btn absolute top-2 right-2 w-8 h-8 grid place-items-center rounded-full bg-black/50 backdrop-blur ${fav ? "is-fav" : "text-white/80"}"
-                  data-fav="${p.id}" aria-label="Favoritar ${p.name}" aria-pressed="${fav}">
+                  data-fav="${p.id}" aria-label="Favoritar ${name}" aria-pressed="${fav}">
             <i class="ph${fav ? "-fill" : ""} ph-heart text-lg pointer-events-none"></i>
           </button>
         </div>
         <div class="p-3">
-          <span class="inline-block text-[10px] font-medium text-muted bg-white/5 px-2 py-0.5 rounded-full mb-1.5">${categoryLabel(p.category)}</span>
-          <h3 class="text-sm md:text-[15px] font-semibold text-white leading-snug line-clamp-2 min-h-[2.6em]">${p.name}</h3>
+          <span class="inline-block text-[10px] font-medium text-muted bg-foreground/10 px-2 py-0.5 rounded-full mb-1.5">${cat}</span>
+          <h3 class="text-sm md:text-[15px] font-semibold text-foreground leading-snug line-clamp-2 min-h-[2.6em]">${name}</h3>
           <p class="text-[11px] text-muted mt-1.5">a partir de</p>
           <p class="text-primary font-bold text-lg md:text-xl leading-tight">${formatBRL(from)}</p>
+          <button data-cart-add="${p.id}" aria-label="Adicionar ${name} à sacola"
+                  class="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-line/15 text-foreground text-xs font-semibold py-1.5 hover:border-primary/70 hover:text-primary transition">
+            <i class="ph ph-handbag pointer-events-none"></i> Adicionar
+          </button>
         </div>
       </article>`;
   }
@@ -177,7 +353,7 @@
     const wrap = document.getElementById("category-pills");
     wrap.innerHTML = CATEGORIES.map((c) => `
       <button class="pill ${c.key === state.category ? "active" : "text-muted"} text-sm font-medium px-4 py-1.5 rounded-full"
-              data-cat="${c.key}">${c.label}</button>`).join("");
+              data-cat="${escapeHtml(c.key)}">${escapeHtml(c.label)}</button>`).join("");
   }
 
   function filterCategory(key) {
@@ -199,6 +375,7 @@
   const modalCard = modalRoot.querySelector(".modal-card");
   const modalBackdrop = modalRoot.querySelector(".modal-backdrop");
   let lastFocus = null;
+  let modalProduct = null; // produto aberto no modal (p/ adicionar à sacola)
 
   function offerRowHTML(o, best) {
     return `
@@ -206,20 +383,28 @@
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-primary font-bold text-lg leading-none">${formatBRL(o.price)}</span>
-            ${best ? `<span class="text-[10px] font-bold text-background bg-primary px-2 py-0.5 rounded-full">MELHOR PREÇO</span>` : ""}
+            ${best ? `<span class="text-[10px] font-bold text-[#0D0D0D] bg-primary px-2 py-0.5 rounded-full">MELHOR PREÇO</span>` : ""}
           </div>
-          <p class="text-xs text-muted mt-1 truncate">${o.label}</p>
+          <p class="text-xs text-muted mt-1 truncate">${escapeHtml(o.label)}</p>
         </div>
-        <a href="${o.url}" target="_blank" rel="noopener noreferrer"
-           class="btn-pulse shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm">
-          <i class="ph-bold ph-bag-simple"></i> Comprar Agora
-        </a>
+        <div class="shrink-0 flex items-center gap-2">
+          <button data-add-url="${escapeHtml(o.url)}" data-add-price="${o.price}" data-add-label="${escapeHtml(o.label)}"
+                  aria-label="Adicionar esta oferta à sacola"
+                  class="w-10 h-10 grid place-items-center rounded-xl border border-line/15 text-foreground hover:border-primary/70 hover:text-primary transition">
+            <i class="ph ph-handbag text-lg pointer-events-none"></i>
+          </button>
+          <a href="${safeUrl(o.url)}" target="_blank" rel="noopener noreferrer"
+             class="btn-pulse inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm">
+            <i class="ph-bold ph-bag-simple"></i> Comprar
+          </a>
+        </div>
       </div>`;
   }
 
   function openModal(id) {
     const p = PRODUCTS.find((x) => x.id === Number(id));
     if (!p) return;
+    modalProduct = p;
 
     const offers = [...p.offers].sort((a, b) => a.price - b.price);
     const best = offers[0].price;
@@ -232,16 +417,16 @@
 
       <div class="relative shrink-0">
         <div class="card-img aspect-[16/10] w-full">
-          <img src="${imgSrc(p)}" alt="${p.name}" decoding="async"
+          <img src="${imgSrc(p)}" alt="${escapeHtml(p.name)}" decoding="async"
                class="w-full h-full object-cover" />
         </div>
         <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-surface to-transparent"></div>
       </div>
 
       <div class="px-5 pt-3 pb-2 shrink-0">
-        <span class="inline-block text-[10px] font-medium text-muted bg-white/5 px-2 py-0.5 rounded-full mb-1.5">${categoryLabel(p.category)}</span>
-        <h2 id="modal-title" class="text-xl font-bold text-white leading-tight">${p.name}</h2>
-        <p class="text-sm text-muted mt-1">${p.desc}</p>
+        <span class="inline-block text-[10px] font-medium text-muted bg-foreground/10 px-2 py-0.5 rounded-full mb-1.5">${escapeHtml(categoryLabel(p.category))}</span>
+        <h2 id="modal-title" class="text-xl font-bold text-foreground leading-tight">${escapeHtml(p.name)}</h2>
+        <p class="text-sm text-muted mt-1">${escapeHtml(p.desc)}</p>
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
           <span class="flex items-center gap-1.5"><i class="ph-fill ph-shield-check text-primary text-sm"></i> Compra segura</span>
           <span class="flex items-center gap-1.5"><i class="ph ph-truck text-primary text-sm"></i> Entrega em 24h</span>
@@ -250,7 +435,7 @@
       </div>
 
       <div class="px-5 pb-5 pt-2 overflow-y-auto thin-scroll">
-        <p class="text-xs font-semibold text-white/90 mb-2">
+        <p class="text-xs font-semibold text-foreground/90 mb-2">
           ${offers.length} ${offers.length === 1 ? "oferta disponível" : "ofertas disponíveis"}
         </p>
         <div class="space-y-2.5">
@@ -322,6 +507,13 @@
         if (state.favoritesOnly && !nowFav) renderProducts(); // some da lista de favoritos
         return;
       }
+      const addBtn = e.target.closest("[data-cart-add]");
+      if (addBtn) {
+        e.stopPropagation();
+        addProductCheapest(addBtn.dataset.cartAdd);
+        flashAdded(addBtn);
+        return;
+      }
       const card = e.target.closest("[data-id]");
       if (card) openModal(card.dataset.id);
     });
@@ -349,12 +541,36 @@
       search.focus();
     });
 
-    // fechar modal (X, backdrop, ESC)
+    // adicionar oferta à sacola (dentro do modal) + fechar modal (X, backdrop)
     modalRoot.addEventListener("click", (e) => {
+      const addBtn = e.target.closest("[data-add-url]");
+      if (addBtn && modalProduct) {
+        addToCart({
+          id: modalProduct.id, name: modalProduct.name, slug: modalProduct.slug,
+          label: addBtn.dataset.addLabel, price: Number(addBtn.dataset.addPrice), url: addBtn.dataset.addUrl,
+        });
+        flashAdded(addBtn);
+        return;
+      }
       if (e.target.closest("[data-close]")) closeModal();
     });
+
+    // sacola: abrir, fechar, remover item
+    const cartToggle = document.getElementById("cart-toggle");
+    if (cartToggle) cartToggle.addEventListener("click", openCart);
+    if (cartRoot) {
+      cartRoot.addEventListener("click", (e) => {
+        if (e.target.closest("[data-cart-close]")) { closeCart(); return; }
+        const rm = e.target.closest("[data-cart-remove]");
+        if (rm) removeFromCart(rm.dataset.cartRemove);
+      });
+    }
+
+    // ESC fecha sacola (prioridade) ou modal
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !modalRoot.hidden) closeModal();
+      if (e.key !== "Escape") return;
+      if (cartRoot && !cartRoot.hidden) closeCart();
+      else if (!modalRoot.hidden) closeModal();
     });
 
     // bottom nav
@@ -378,18 +594,69 @@
           renderPills();
           renderProducts();
           window.scrollTo({ top: document.querySelector("#grid").offsetTop - 120, behavior: "smooth" });
+        } else if (nav === "sacola") {
+          openCart();
         }
       });
     });
   }
 
+  /* --------------------- Altura real do header ----------------------- */
+  // O header é fixo e tem altura variável (linha de busca + selos, fontes que
+  // carregam depois, mudança de orientação). Em vez de "chutar" --header-h no
+  // CSS, medimos a altura real e gravamos na variável. Assim o espaçador e o
+  // sticky das categorias (top: var(--header-h)) ficam SEMPRE alinhados —
+  // corrige o filtro aparecendo no lugar errado no mobile.
+  function syncHeaderHeight() {
+    const header = document.querySelector("header");
+    if (!header) return;
+    document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+  }
+
+  /* ------------------------ Tema claro/escuro ------------------------ */
+  const THEME_KEY = "comprei:tema";
+  const currentTheme = () =>
+    document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+
+  function applyTheme(theme, persist) {
+    const t = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    if (persist) { try { localStorage.setItem(THEME_KEY, t); } catch {} }
+    // cor da barra do navegador (mobile)
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", t === "light" ? "#F4F4F5" : "#0D0D0D");
+    // ícone do botão = destino do toggle (sol = vai p/ claro, lua = vai p/ escuro)
+    const btn = document.getElementById("theme-toggle");
+    const icon = btn && btn.querySelector("i");
+    if (icon) icon.className = (t === "light" ? "ph ph-moon" : "ph ph-sun") + " text-xl";
+  }
+
+  function bindTheme() {
+    applyTheme(currentTheme(), false); // sincroniza ícone/meta com o tema já aplicado
+    const btn = document.getElementById("theme-toggle");
+    if (btn) btn.addEventListener("click", () =>
+      applyTheme(currentTheme() === "light" ? "dark" : "light", true));
+  }
+
   /* ------------------------------ Init ------------------------------- */
   function init() {
     document.getElementById("year").textContent = "2026";
+    bindTheme();
     renderPills();
     renderProducts();
     updateFavBadge();
+    updateCartBadges();
     bindEvents();
+
+    // mede o header agora e sempre que ele/viewport mudar de tamanho
+    syncHeaderHeight();
+    if ("ResizeObserver" in window) {
+      const header = document.querySelector("header");
+      if (header) new ResizeObserver(syncHeaderHeight).observe(header);
+    }
+    window.addEventListener("resize", syncHeaderHeight);
+    window.addEventListener("orientationchange", syncHeaderHeight);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncHeaderHeight);
   }
 
   if (document.readyState === "loading") {
@@ -401,4 +668,6 @@
   // expõe p/ debug/console
   window.openModal = openModal;
   window.closeModal = closeModal;
+  window.openCart = openCart;
+  window.closeCart = closeCart;
 })();

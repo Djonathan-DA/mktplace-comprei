@@ -1,7 +1,7 @@
 /* =====================================================================
    COMPREI — styles.css
    Customizações que o Tailwind (CDN) não cobre:
-   - variáveis da marca
+   - variáveis da marca em CANAIS RGB → suportam tema claro/escuro + opacidade
    - fundo animado "respirante"
    - logo com mix-blend (remove o preto do PNG)
    - scrollbars ocultos (pills de categoria)
@@ -10,32 +10,47 @@
    ===================================================================== */
 
 :root {
-  --primary: #DFFF00;   /* lima neon — CTAs, badges, preço, ícones ativos */
-  --background: #0D0D0D; /* fundo raiz */
-  --surface: #1A1A1A;   /* cards, header, modal */
-  --text: #FFFFFF;
-  --muted: #A1A1AA;     /* zinc-400 */
-  --header-h: 132px;    /* altura do header no desktop (ajustada por media query) */
+  /* Cores da marca em CANAIS "R G B" (usar como rgb(var(--x) / alpha)).
+     A lima é fixa; bg/surface/text/muted/line mudam conforme o tema. */
+  --primary: 223 255 0;     /* #DFFF00 — lima neon (sempre) */
+  --background: 13 13 13;   /* #0D0D0D */
+  --surface: 26 26 26;      /* #1A1A1A */
+  --text: 255 255 255;      /* #FFFFFF */
+  --muted: 161 161 170;     /* zinc-400 */
+  --line: 255 255 255;      /* bordas/divisores (sempre com baixa opacidade) */
+  --header-h: 132px;        /* altura do header (medida em runtime pelo JS) */
+  color-scheme: dark;
 }
+
+/* TEMA CLARO — claro premium; mantém o acento lima nos preenchimentos
+   (a lima vira oliva escura só onde é TEXTO, p/ ter contraste no branco). */
+[data-theme="light"] {
+  --background: 244 244 245; /* zinc-100 */
+  --surface: 255 255 255;    /* branco */
+  --text: 24 24 27;          /* zinc-900 */
+  --muted: 82 82 91;         /* zinc-600 */
+  --line: 24 24 27;          /* bordas escuras suaves */
+  color-scheme: light;
+}
+/* lima pura é ilegível como texto no branco → oliva escura no tema claro */
+[data-theme="light"] .text-primary { color: #5d6b00; }
 
 * { -webkit-tap-highlight-color: transparent; }
 
 html { scroll-behavior: smooth; }
 
 body {
-  background-color: var(--background);
-  color: var(--text);
+  background-color: rgb(var(--background));
+  color: rgb(var(--text));
   font-family: "Poppins", system-ui, sans-serif;
   min-height: 100vh;
   position: relative;
   overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /* ---------------------------------------------------------------------
    FUNDO ANIMADO "RESPIRANTE"
-   Dois gradientes radiais lima em opacidade muito baixa (3–5%) que se
-   movem e pulsam lentamente, criando profundidade sem prejudicar leitura.
-   Fica em camada fixa atrás de todo o conteúdo (z-index -1).
 --------------------------------------------------------------------- */
 .bg-breathe {
   position: fixed;
@@ -61,10 +76,43 @@ body {
 }
 
 /* ---------------------------------------------------------------------
+   BANNER HERO — imagem via background, trocando por TEMA (claro/escuro) e
+   por DISPOSITIVO (desktop 2:1 / mobile retrato). Só a variante usada baixa.
+--------------------------------------------------------------------- */
+.banner-hero {
+  background-color: rgb(var(--surface));
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  aspect-ratio: 1774 / 887;            /* desktop: 2:1 */
+  transition: filter 0.2s ease;
+}
+.banner-hero:hover { filter: brightness(1.03); }
+
+/* Desktop (>= 768px) */
+@media (min-width: 768px) {
+  html:not([data-theme="light"]) .banner-hero { background-image: url("../assets/banner-desktop-dark.jpg"); }
+  html[data-theme="light"]       .banner-hero { background-image: url("../assets/banner-desktop-light.jpg"); }
+}
+
+/* Mobile (< 768px): banner em retrato */
+@media (max-width: 767px) {
+  .banner-hero { aspect-ratio: 864 / 1821; }
+  html:not([data-theme="light"]) .banner-hero { background-image: url("../assets/banner-mobile-dark.jpg"); }
+  html[data-theme="light"]       .banner-hero { background-image: url("../assets/banner-mobile-light.jpg"); }
+}
+
+/* ---------------------------------------------------------------------
    LOGO — o PNG vem com fundo preto; "lighten" deixa o preto sumir
-   sobre o header escuro e mantém o wordmark branco + lima.
+   sobre o header escuro. No tema claro, o header é branco e não usamos
+   blend (senão o wordmark sumiria) — o branco do PNG vira "normal".
 --------------------------------------------------------------------- */
 .logo-blend { mix-blend-mode: lighten; }
+/* Dois logos: o escuro (wordmark branco + lima) só no tema escuro; o claro
+   (texto escuro + lima, fundo transparente) só no tema claro. */
+.logo-light { display: none; }
+[data-theme="light"] .logo-dark { display: none; }
+[data-theme="light"] .logo-light { display: block; }
 
 /* ---------------------------------------------------------------------
    SCROLLBARS OCULTOS — usado nas pills de categoria (scroll horizontal)
@@ -74,7 +122,7 @@ body {
 
 /* Scrollbar fina e discreta dentro do modal (lista de ofertas) */
 .thin-scroll::-webkit-scrollbar { width: 6px; }
-.thin-scroll::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 999px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.25); border-radius: 999px; }
 .thin-scroll::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------------------------------------------------------------------
@@ -82,14 +130,14 @@ body {
 --------------------------------------------------------------------- */
 .pill {
   transition: all 0.2s ease;
-  border: 1px solid #2a2a2a;
+  border: 1px solid rgb(var(--line) / 0.18);
   white-space: nowrap;
 }
-.pill:hover { border-color: var(--primary); color: var(--text); }
+.pill:hover { border-color: rgb(var(--primary)); color: rgb(var(--text)); }
 .pill.active {
-  background: var(--primary);
+  background: rgb(var(--primary));
   color: #0D0D0D;
-  border-color: var(--primary);
+  border-color: rgb(var(--primary));
   font-weight: 600;
 }
 
@@ -97,8 +145,8 @@ body {
    CARD DE PRODUTO
 --------------------------------------------------------------------- */
 .product-card {
-  background: var(--surface);
-  border: 1px solid #232323;
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--line) / 0.10);
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease, border-color 0.25s ease;
   will-change: transform;
 }
@@ -108,10 +156,7 @@ body {
   box-shadow: 0 16px 40px -12px rgba(223, 255, 0, 0.22), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
 }
 .product-card .card-img {
-  background: #111;
-  background-image:
-    radial-gradient(circle at 30% 20%, rgba(223,255,0,0.06), transparent 60%),
-    linear-gradient(160deg, #161616, #0e0e0e);
+  background: rgb(var(--line) / 0.05);
 }
 
 /* Entrada dos cards (stagger via --i no JS) */
@@ -127,14 +172,14 @@ body {
 /* Coração de favorito */
 .fav-btn { transition: transform 0.15s ease, color 0.15s ease; }
 .fav-btn:hover { transform: scale(1.15); }
-.fav-btn.is-fav { color: var(--primary); }
+.fav-btn.is-fav { color: rgb(var(--primary)); }
 .fav-btn.is-fav .ph { font-weight: 700; }
 
 /* ---------------------------------------------------------------------
    BOTÃO CTA PULSANTE ("Comprar Agora")
 --------------------------------------------------------------------- */
 .btn-pulse {
-  background: var(--primary);
+  background: rgb(var(--primary));
   color: #0D0D0D;
   font-weight: 700;
   box-shadow: 0 0 0 0 rgba(223, 255, 0, 0.55);
@@ -152,7 +197,7 @@ body {
 
 /* CTA do hero (mesma vibe, sem pulse contínuo) */
 .btn-cta {
-  background: var(--primary);
+  background: rgb(var(--primary));
   color: #0D0D0D;
   font-weight: 700;
   transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.2s ease;
@@ -179,8 +224,8 @@ body {
 
 .modal-card {
   position: absolute;
-  background: var(--surface);
-  border: 1px solid #2a2a2a;
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--line) / 0.14);
   /* desktop: centralizado */
   left: 50%;
   top: 50%;
@@ -198,11 +243,11 @@ body {
 
 /* offer item */
 .offer-row {
-  background: #141414;
-  border: 1px solid #262626;
+  background: rgb(var(--line) / 0.04);
+  border: 1px solid rgb(var(--line) / 0.10);
   transition: border-color 0.2s ease, background 0.2s ease;
 }
-.offer-row:hover { border-color: rgba(223, 255, 0, 0.4); background: #171717; }
+.offer-row:hover { border-color: rgba(223, 255, 0, 0.4); background: rgb(var(--line) / 0.07); }
 .offer-row.best { border-color: rgba(223, 255, 0, 0.55); }
 
 /* Em telas pequenas o modal vira bottom-sheet (sobe de baixo) */
@@ -218,6 +263,54 @@ body {
     border-radius: 22px 22px 0 0;
   }
   .modal-card.show { transform: translateY(0); }
+}
+
+/* ---------------------------------------------------------------------
+   SACOLA (cart drawer) — gaveta à direita no desktop, bottom-sheet no mobile
+--------------------------------------------------------------------- */
+#cart-root { position: fixed; inset: 0; z-index: 110; }
+#cart-root[hidden] { display: none; }
+
+.cart-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.cart-backdrop.show { opacity: 1; }
+
+.cart-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  background: rgb(var(--surface));
+  border-left: 1px solid rgb(var(--line) / 0.14);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.cart-drawer.show { transform: translateX(0); }
+
+@media (max-width: 640px) {
+  .cart-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 86vh;
+    border-left: none;
+    border-top: 1px solid rgb(var(--line) / 0.14);
+    border-radius: 22px 22px 0 0;
+    transform: translateY(100%);
+  }
+  .cart-drawer.show { transform: translateY(0); }
 }
 
 /* ---------------------------------------------------------------------
