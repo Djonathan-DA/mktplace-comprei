@@ -1,0 +1,10 @@
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Vercel
+.vercel
+
+# Node (caso use ferramentas locais)
+node_modules/
+npm-debug.log*
