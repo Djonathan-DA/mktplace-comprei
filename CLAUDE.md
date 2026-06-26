@@ -9,9 +9,11 @@
 com um sócio, roda **tráfego pago para o marketplace** (em vez de uma página por produto).
 
 - **Tagline:** "Comprou, resolveu."
-- **Modelo:** NÃO há carrinho. Cada card abre um **modal** com todas as ofertas daquele produto;
-  cada oferta tem um botão **"Comprar Agora"** que leva ao checkout real da Logzz
-  (`https://entrega.logzz.com.br/pay/...`). A conversão acontece lá — nós só agregamos e direcionamos.
+- **Modelo:** o checkout real acontece na **Logzz** — cada oferta tem um link próprio
+  (`https://entrega.logzz.com.br/pay/...`) e **não existe pagamento unificado** (1 produto por checkout).
+  Cada card abre um **modal** com as ofertas (botão **"Comprar"** por oferta). Há também uma **Sacola**
+  (carrinho, ícone no header + aba no menu mobile) que coleta ofertas e, ao "Comprar", abre o checkout
+  da Logzz **item por item** (não soma pagamentos). A conversão acontece lá — nós agregamos e direcionamos.
 - **No ar:** https://mktplace-comprei.vercel.app
 - **Repositório:** github.com/Djonathan-DA/mktplace-comprei (remote `origin`, branch `main`)
 - **Idioma de trabalho:** sempre **Português (Brasil)**, com acentuação correta.
@@ -32,21 +34,32 @@ com um sócio, roda **tráfego pago para o marketplace** (em vez de uma página 
 | `surface` | `#1A1A1A` | header, cards, modal |
 | texto | `#FFFFFF` / `#A1A1AA` | títulos / secundário (zinc-400) |
 
-Fonte **Poppins**. Estética: **Dark Mode Premium**, mobile-first, fundo animado "respirante".
-A logo (`assets/logo-header.png`) usa `mix-blend-mode: lighten` para o fundo preto sumir no header.
+Fonte **Poppins**. Estética: **Dark Mode Premium** (padrão), mobile-first, fundo animado "respirante".
 **Nunca** alterar as cores da marca, distorcer a logo ou aplicar sobre baixo contraste.
+
+**Tema claro/escuro:** o usuário escolhe (botão **sol/lua** no header); persiste em `localStorage`
+(`comprei:tema`) e respeita `prefers-color-scheme` na 1ª visita (script anti-flash no `<head>` seta
+`data-theme` antes do paint). As cores de tema são **variáveis CSS em canais RGB**
+(`--background/--surface/--text/--muted/--line`) mapeadas nos tokens Tailwind via
+`rgb(var(--x) / <alpha-value>)`. A **lima `#DFFF00` é fixa** nos preenchimentos/CTAs (vira oliva escura
+só como **texto** no tema claro, para ter contraste no branco). A logo tem 2 versões trocadas por CSS:
+`assets/logo-header.png` (escura, branco+lima, `mix-blend lighten`) e `assets/logo-header-light.png`
+(clara, texto escuro+lima, fundo transparente).
 
 ## 4. Estrutura de arquivos
 ```
-index.html              layout (header, hero, filtros, #product-grid, #modal-root, bottom-nav)
-css/styles.css          fundo respirante, modal/bottom-sheet, animações, pills, cards
-js/data.js              const PRODUCTS[] (25 produtos / 126 ofertas) + CATEGORIES[]
-js/app.js               render, filtros, busca, favoritos (localStorage), modal, fallback de imagem
-assets/logo-*.png       logo (full e header recortado) · icon.png (favicon/PWA)
+index.html              layout (header c/ busca+tema+sacola, banner, filtros, #product-grid, #modal-root, #cart-root, bottom-nav)
+css/styles.css          tema claro/escuro (vars RGB), banner por tema/dispositivo, fundo respirante, modal/sacola, pills, cards
+js/data.js              const PRODUCTS[] (25 produtos / 126 ofertas) + CATEGORIES[] (expõe em window.*)
+js/app.js               render, filtros, busca, favoritos, SACOLA (carrinho), modal, tema, escape XSS + safeUrl, --header-h dinâmico
+assets/logo-header.png · logo-header-light.png   logo escura (tema dark) e clara (tema light), trocadas por CSS
+assets/icon.png · favicon.png   ícone da loja c/ quinas transparentes (favicon/PWA/Apple)
+assets/banner-{desktop,mobile}-{dark,light}.jpg  banner do hero — 4 variantes (tema × dispositivo) via CSS background
 assets/products/<slug>.jpg   fotos dos produtos (slug = campo `slug` do produto em data.js)
 manifest.webmanifest    PWA
-vercel.json             headers de cache (deploy estático, sem build)
+vercel.json             cache + headers de SEGURANÇA (CSP, HSTS, X-Frame-Options, COOP, Permissions-Policy)
 ```
+**Chaves de `localStorage`:** `comprei:favoritos` · `comprei:sacola` · `comprei:tema`.
 
 ### Modelo de dados (`js/data.js`)
 ```js
@@ -62,8 +75,19 @@ foto cadastrada na Logzz** → usam **placeholder SVG brandado** gerado em `app.
 `depilador-5em1`, `clareador-manchas`, `vigor-black`, `gel-volumetrao`.
 Para trocar/adicionar foto: coloque o arquivo em `assets/products/<slug>.jpg` (o fallback some sozinho).
 
+**Banner do hero:** 4 variantes em `assets/banner-{desktop,mobile}-{dark,light}.jpg` — escolhidas por
+**tema** (`html[data-theme]`) × **dispositivo** (media `768px`) via `background-image` no `.banner-hero`
+(só a variante em uso é baixada). Desktop **2:1** (1774×887), mobile **retrato** (864×1821). Para trocar,
+substitua o arquivo mantendo a proporção (o `aspect-ratio` está fixo no CSS).
+**Ícone/logo:** `icon.png`/`favicon.png` têm fundo transparente (geradas com **Pillow**, não `sips`, que
+não faz transparência). Ferramentas de imagem disponíveis na máquina: `sips` e **Pillow** (sem ImageMagick).
+
 ## 6. Deploy
 - Deploy é **estático** via Vercel CLI: `npx vercel@latest deploy --prod --yes` (conta `djonathanlima1032-9179`).
+- **Cache (importante):** `css/js` usam `Cache-Control: max-age=0, must-revalidate` (revalidam sempre → não
+  ficam presos a versão antiga no celular) e os links têm `?v=N` (cache-busting). `assets/**` são `immutable`
+  (1 ano) — por isso troque ícone/banner versionando a URL (`?v=N`) ou o nome do arquivo. Sintoma de cache
+  velho: 2 logos / cores quebradas / banner sumido no mobile → suba o `?v=`.
 - ⚠️ O cache do npm (`~/.npm`) tem arquivos root-owned (EACCES). Rodar `npx` com cache alternativo:
   `export npm_config_cache=$CLAUDE_JOB_DIR/tmp/npmcache` (ou qualquer dir gravável).
 - `git push origin main` pode ser **bloqueado** pelo classificador (push em branch padrão). Se precisar,
